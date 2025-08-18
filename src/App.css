@@ -1,0 +1,114 @@
+/* Global */
+body {
+  background: #f5f7fa;
+  font-family: system-ui, Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  text-align: center;
+  margin: 20px 0;
+  color: #004aad;
+}
+
+/* Buttons */
+button {
+  cursor: pointer;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: 0.2s;
+}
+
+button:hover {
+  opacity: 0.9;
+}
+
+/* Card container */
+.page-card {
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  margin-bottom: 20px;
+}
+
+/* Organiser Page */
+.organiser-page {
+  max-width: 850px;
+  margin: 0 auto;
+}
+
+.organiser-page h2 {
+  color: #2c3e50;
+}
+
+.competition-box {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 14px;
+  margin-top: 16px;
+  background: #fafafa;
+}
+
+.competition-box h3 {
+  margin: 0;
+  color: #004aad;
+}
+
+/* Judge Page */
+.judge-page {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.judge-page h2 {
+  color: #2c3e50;
+}
+
+.judge-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  background: #eef6ff;
+  border-radius: 10px;
+}
+
+.judge-form label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.judge-form input {
+  padding: 6px;
+  width: 120px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.judge-submit {
+  margin-top: 14px;
+  background: #004aad;
+  color: white;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 8px;
+  text-align: left;
+}
+
+th {
+  background: #f0f0f0;
+}
