@@ -1,15 +1,15 @@
 {
   "files": {
     "main.css": "/judging-react/static/css/main.f007979e.css",
-    "main.js": "/judging-react/static/js/main.88829d7d.js",
+    "main.js": "/judging-react/static/js/main.4c2e07cc.js",
     "static/js/453.7298cdb9.chunk.js": "/judging-react/static/js/453.7298cdb9.chunk.js",
     "index.html": "/judging-react/index.html",
     "main.f007979e.css.map": "/judging-react/static/css/main.f007979e.css.map",
-    "main.88829d7d.js.map": "/judging-react/static/js/main.88829d7d.js.map",
+    "main.4c2e07cc.js.map": "/judging-react/static/js/main.4c2e07cc.js.map",
     "453.7298cdb9.chunk.js.map": "/judging-react/static/js/453.7298cdb9.chunk.js.map"
   },
   "entrypoints": [
     "static/css/main.f007979e.css",
-    "static/js/main.88829d7d.js"
+    "static/js/main.4c2e07cc.js"
   ]
 }
