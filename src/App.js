@@ -1,64 +1,53 @@
+// src/App.js
 import React, { useEffect, useMemo, useState } from "react";
-import './App.css';
-/** Generate unique IDs */
-const uid = () => Math.random().toString(36).slice(2, 10);
+import "./App.css";
+import {
+  collection,
+  addDoc,
+  onSnapshot,
+  updateDoc,
+  doc,
+  serverTimestamp,
+} from "firebase/firestore";
+import { db } from "./firebase";
 
-/** LocalStorage helpers */
-const LS_KEY = "competitions_v2";
-
-function readFromStorage() {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeToStorage(data) {
-  localStorage.setItem(LS_KEY, JSON.stringify(data));
-}
-
-/* Hardcoded login details */
+/** Hardcoded login (simple gate for organiser/judge) */
 const USERS = {
   organiser: { username: "organiser", password: "1234" },
   judge: { username: "judge", password: "1111" },
 };
 
-export default function App() {
-  const [role, setRole] = useState(""); // "organiser" or "judge"
-  const [competitions, setCompetitions] = useState([]);
-  const [authError, setAuthError] = useState("");
-  const [loggedIn, setLoggedIn] = useState(false);
+/** Helpers */
+const uid = () => Math.random().toString(36).slice(2, 10);
+const codeForIndex = (i) => String.fromCharCode(65 + i); // A..Z
 
-  // Login form states
+export default function App() {
+  const [role, setRole] = useState(""); // "organiser" | "judge"
+  const [loggedIn, setLoggedIn] = useState(false);
   const [loginRole, setLoginRole] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
 
-  // Load once on mount
+  const [competitions, setCompetitions] = useState([]);
+
+  // Live Firestore subscription (keeps all devices in sync)
   useEffect(() => {
-    setCompetitions(readFromStorage());
+    const unsub = onSnapshot(collection(db, "competitions"), (snap) => {
+      const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      // optional: sort by createdAt desc
+      rows.sort((a, b) => {
+        const ax = a.createdAt?.seconds || 0;
+        const bx = b.createdAt?.seconds || 0;
+        return bx - ax;
+      });
+      setCompetitions(rows);
+    });
+    return () => unsub();
   }, []);
 
-  // Persist changes
-  useEffect(() => {
-    writeToStorage(competitions);
-  }, [competitions]);
-
-  const resetAll = () => {
-    if (window.confirm("Clear all competitions and scores?")) {
-      setCompetitions([]);
-      writeToStorage([]);
-    }
-  };
-
   const handleLogin = () => {
-    if (!loginRole) {
-      setAuthError("Select Judge or Organiser");
-      return;
-    }
-
+    if (!loginRole) return setAuthError("Select Judge or Organiser");
     const creds = USERS[loginRole];
     if (username === creds.username && password === creds.password) {
       setRole(loginRole);
@@ -72,8 +61,8 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    setRole("");
     setLoggedIn(false);
+    setRole("");
   };
 
   return (
@@ -82,7 +71,7 @@ export default function App() {
         SAHITYOTSAV SSF HANGALOOR UNIT
       </h1>
 
-      {/* Login Page */}
+      {/* Login */}
       {!loggedIn && (
         <div
           style={{
@@ -156,33 +145,24 @@ export default function App() {
         </div>
       )}
 
-      {/* After login */}
+      {/* Dashboards */}
       {loggedIn && role === "organiser" && (
-        <Organiser
-          competitions={competitions}
-          setCompetitions={setCompetitions}
-          back={handleLogout}
-          resetAll={resetAll}
-        />
+        <Organiser competitions={competitions} onLogout={handleLogout} />
       )}
 
       {loggedIn && role === "judge" && (
-        <Judge
-          competitions={competitions}
-          setCompetitions={setCompetitions}
-          back={handleLogout}
-        />
+        <Judge competitions={competitions} onLogout={handleLogout} />
       )}
     </div>
   );
 }
 
 /* ===================== ORGANISER ===================== */
-function Organiser({ competitions, setCompetitions, back, resetAll }) {
+function Organiser({ competitions, onLogout }) {
   const [name, setName] = useState("");
   const [competitorNames, setCompetitorNames] = useState("");
 
-  const addCompetition = () => {
+  const addCompetition = async () => {
     const trimmed = name.trim();
     const list = competitorNames
       .split(",")
@@ -190,69 +170,107 @@ function Organiser({ competitions, setCompetitions, back, resetAll }) {
       .filter(Boolean);
 
     if (!trimmed) {
-      alert("Enter a competition name.");
-      return;
+      return alert("Enter a competition name.");
     }
     if (list.length < 1) {
-      alert("Enter at least one competitor name (comma separated).");
-      return;
+      return alert("Enter at least one competitor name (comma separated).");
     }
     if (list.length > 26) {
-      alert("Max 26 competitors (A–Z).");
-      return;
+      return alert("Max 26 competitors (A–Z).");
     }
 
-    const compId = uid();
     const competitors = list.map((n, i) => ({
-      code: String.fromCharCode(65 + i), // A, B, C…
+      code: codeForIndex(i), // A, B, C…
       name: n,
     }));
 
-    const newComp = {
-      id: compId,
+    await addDoc(collection(db, "competitions"), {
       name: trimmed,
       competitors,
-      // scoresByJudge: { [judgeId]: { [code]: number } }
-      scoresByJudge: {},
-    };
+      scoresByJudge: {}, // judgeId -> { code -> score }
+      createdAt: serverTimestamp(),
+    });
 
-    setCompetitions((prev) => [...prev, newComp]);
     setName("");
     setCompetitorNames("");
     alert("Competition created.");
   };
 
   const computeTotals = (comp) => {
-    // Sum across all judges for each (safe) competitor code
     const perCodeTotal = {};
-    const safeCodes = comp.competitors.map((c, i) => c.code ?? String.fromCharCode(65 + i));
-    safeCodes.forEach((code) => (perCodeTotal[code] = 0));
-
-    Object.values(comp.scoresByJudge || {}).forEach((byCode) => {
+    comp.competitors.forEach((c) => (perCodeTotal[c.code] = 0));
+    const S = comp.scoresByJudge || {};
+    Object.values(S).forEach((byCode) => {
       Object.entries(byCode || {}).forEach(([code, score]) => {
         perCodeTotal[code] = (perCodeTotal[code] || 0) + Number(score || 0);
       });
     });
 
-    // Join with names using safe codes
-    const rows = comp.competitors.map((c, i) => {
-      const code = c.code ?? String.fromCharCode(65 + i);
-      return {
-        code,
-        name: c.name ?? `Code ${code}`,
-        total: perCodeTotal[code] || 0,
-      };
-    });
-
+    const rows = comp.competitors.map((c) => ({
+      code: c.code,
+      name: c.name,
+      total: perCodeTotal[c.code] || 0,
+    }));
     rows.sort((a, b) => b.total - a.total);
     return rows;
   };
 
+  const printWinners = (comp) => {
+    const rows = computeTotals(comp);
+    const title = `Winners - ${comp.name}`;
+    const w = window.open("", "_blank");
+    if (!w) return;
+
+    const html = `
+      <html>
+      <head>
+        <title>${title}</title>
+        <style>
+          body { font-family: Arial, sans-serif; padding: 20px; }
+          h2 { margin-top: 0; }
+          table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+          th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+          .winners { margin-top: 12px; font-size: 16px; }
+        </style>
+      </head>
+      <body>
+        <h2>${title}</h2>
+        <p><b>Competitors:</b> ${comp.competitors
+          .map((p) => `${p.name} (${p.code})`)
+          .join(", ")}</p>
+        <table>
+          <thead><tr><th>Code</th><th>Name</th><th>Total</th></tr></thead>
+          <tbody>
+            ${rows
+              .map(
+                (r) =>
+                  `<tr><td>${r.code}</td><td>${r.name}</td><td>${r.total}</td></tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+        ${
+          rows.length
+            ? `<div class="winners">
+                🥇 <b>1st:</b> ${rows[0].name} (${rows[0].total})<br/>
+                🥈 <b>2nd:</b> ${
+                  rows[1] ? `${rows[1].name} (${rows[1].total})` : "N/A"
+                }
+               </div>`
+            : ""
+        }
+        <script>window.print();</script>
+      </body>
+      </html>
+    `;
+    w.document.write(html);
+    w.document.close();
+  };
+
   return (
-    <div style={{ maxWidth: 820 }}>
+    <div style={{ maxWidth: 860, margin: "0 auto" }}>
       <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        <button onClick={back}>← Back</button>
-        <button onClick={resetAll}>Reset All</button>
+        <button onClick={onLogout}>← Logout</button>
       </div>
 
       <h2>Create Competition</h2>
@@ -286,6 +304,7 @@ function Organiser({ competitions, setCompetitions, back, resetAll }) {
               padding: 12,
               border: "1px solid #ddd",
               borderRadius: 8,
+              background: "#f9f9f9",
             }}
           >
             <div
@@ -298,18 +317,14 @@ function Organiser({ competitions, setCompetitions, back, resetAll }) {
               }}
             >
               <h3 style={{ margin: 0 }}>{c.name}</h3>
-              <small style={{ color: "#666" }}>ID: {c.id}</small>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={() => printWinners(c)}>Print/Download</button>
+              </div>
             </div>
 
             <p style={{ marginTop: 8 }}>
               <b>Competitors:</b>{" "}
-              {c.competitors
-                .map((p, i) => {
-                  const code = p.code ?? String.fromCharCode(65 + i);
-                  const name = p.name ?? `Code ${code}`;
-                  return `${name} (${code})`;
-                })
-                .join(", ")}
+              {c.competitors.map((p) => `${p.name} (${p.code})`).join(", ")}
             </p>
 
             <div style={{ overflowX: "auto" }}>
@@ -356,23 +371,14 @@ function Organiser({ competitions, setCompetitions, back, resetAll }) {
 }
 
 /* ======================= JUDGE ======================= */
-
-function Judge({ competitions, setCompetitions, back }) {
+function Judge({ competitions, onLogout }) {
   const [selectedId, setSelectedId] = useState("");
   const [judgeId, setJudgeId] = useState("");
   const [scores, setScores] = useState({});
-  const [refreshTick, setRefreshTick] = useState(0); // force reload from LS
-
-  // Force re-read from localStorage (in case you created comps in a different tab or after HMR)
-  const reloadFromStorage = () => {
-    const fresh = readFromStorage();
-    setCompetitions(fresh);
-    setRefreshTick((t) => t + 1);
-  };
 
   const comp = useMemo(
     () => competitions.find((c) => c.id === selectedId),
-    [competitions, selectedId, refreshTick]
+    [competitions, selectedId]
   );
 
   const handleScoreChange = (code, val) => {
@@ -380,37 +386,22 @@ function Judge({ competitions, setCompetitions, back }) {
     setScores((prev) => ({ ...prev, [code]: isNaN(num) ? 0 : num }));
   };
 
-  const submitScores = () => {
-    if (!selectedId) {
-      alert("Select a competition.");
-      return;
-    }
-    if (!judgeId.trim()) {
-      alert("Enter your Judge ID/Number.");
-      return;
-    }
+  const submitScores = async () => {
+    if (!selectedId) return alert("Select a competition.");
+    if (!judgeId.trim()) return alert("Enter your Judge ID/Number.");
     if (!comp) return;
 
-    // Write scores into competitions state (and localStorage via effect)
-    setCompetitions((prev) =>
-      prev.map((c) => {
-        if (c.id !== comp.id) return c;
+    const judgeKey = judgeId.trim();
+    const nextScoresByJudge = { ...(comp.scoresByJudge || {}) };
+    nextScoresByJudge[judgeKey] = { ...(nextScoresByJudge[judgeKey] || {}) };
 
-        const next = { ...c, scoresByJudge: { ...(c.scoresByJudge || {}) } };
-        const judgeKey = judgeId.trim();
-        next.scoresByJudge[judgeKey] = {
-          ...(next.scoresByJudge[judgeKey] || {}),
-        };
+    comp.competitors.forEach((p) => {
+      nextScoresByJudge[judgeKey][p.code] = Number(scores[p.code] || 0);
+    });
 
-        // Fill each competitor code (with safe fallback)
-        comp.competitors.forEach((p, i) => {
-          const code = p.code ?? String.fromCharCode(65 + i);
-          next.scoresByJudge[judgeKey][code] = Number(scores[code] || 0);
-        });
-
-        return next;
-      })
-    );
+    await updateDoc(doc(db, "competitions", comp.id), {
+      scoresByJudge: nextScoresByJudge,
+    });
 
     setScores({});
     setJudgeId("");
@@ -418,10 +409,9 @@ function Judge({ competitions, setCompetitions, back }) {
   };
 
   return (
-    <div style={{ maxWidth: 720 }}>
+    <div style={{ maxWidth: 760, margin: "0 auto" }}>
       <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        <button onClick={back}>← Back</button>
-        <button onClick={reloadFromStorage}>Refresh competitions</button>
+        <button onClick={onLogout}>← Logout</button>
       </div>
 
       <h2>Judge</h2>
@@ -463,22 +453,19 @@ function Judge({ competitions, setCompetitions, back }) {
                 Competitors are shown as codes only.
               </p>
               <div style={{ display: "grid", gap: 8, maxWidth: 360 }}>
-                {comp.competitors.map((p, i) => {
-                  const code = p.code ?? String.fromCharCode(65 + i); // SAFE CODE
-                  return (
-                    <label key={code} style={{ display: "flex", gap: 8 }}>
-                      <span style={{ width: 80 }}>Code {code}</span>
-                      <input
-                        type="number"
-                        placeholder="Score"
-                        value={scores[code] ?? ""}
-                        onChange={(e) =>
-                          handleScoreChange(code, e.target.value)
-                        }
-                      />
-                    </label>
-                  );
-                })}
+                {comp.competitors.map((p) => (
+                  <label key={p.code} style={{ display: "flex", gap: 8 }}>
+                    <span style={{ width: 80 }}>Code {p.code}</span>
+                    <input
+                      type="number"
+                      placeholder="Score"
+                      value={scores[p.code] ?? ""}
+                      onChange={(e) =>
+                        handleScoreChange(p.code, e.target.value)
+                      }
+                    />
+                  </label>
+                ))}
               </div>
               <button style={{ marginTop: 12 }} onClick={submitScores}>
                 Submit Scores
