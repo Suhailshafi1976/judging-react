@@ -1,6 +1,9 @@
 // src/App.js
 import React, { useEffect, useMemo, useState } from "react";
 import "./App.css";
+import { db } from "./firebase";
+import { ref, set, push, onValue } from "firebase/database";
+
 import {
   collection,
   addDoc,
@@ -9,7 +12,7 @@ import {
   doc,
   serverTimestamp,
 } from "firebase/firestore";
-import { db } from "./firebase";
+
 
 /** Hardcoded login (simple gate for organiser/judge) */
 const USERS = {
