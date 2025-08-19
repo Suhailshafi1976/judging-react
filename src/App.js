@@ -2,17 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { db } from "./firebase";
-import { ref, set, push, onValue } from "firebase/database";
-
-import {
-  collection,
-  addDoc,
-  onSnapshot,
-  updateDoc,
-  doc,
-  serverTimestamp,
-} from "firebase/firestore";
-
+import { collection, addDoc, onSnapshot, updateDoc, doc, serverTimestamp } from "firebase/firestore";
 
 /** Hardcoded login (simple gate for organiser/judge) */
 const USERS = {
@@ -31,19 +21,14 @@ export default function App() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
-
   const [competitions, setCompetitions] = useState([]);
 
-  // Live Firestore subscription (keeps all devices in sync)
+  // Real-time Firestore subscription
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "competitions"), (snap) => {
       const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      // optional: sort by createdAt desc
-      rows.sort((a, b) => {
-        const ax = a.createdAt?.seconds || 0;
-        const bx = b.createdAt?.seconds || 0;
-        return bx - ax;
-      });
+      // sort by creation time descending
+      rows.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
       setCompetitions(rows);
     });
     return () => unsub();
@@ -76,16 +61,7 @@ export default function App() {
 
       {/* Login */}
       {!loggedIn && (
-        <div
-          style={{
-            maxWidth: 400,
-            margin: "0 auto",
-            padding: 20,
-            border: "1px solid #ccc",
-            borderRadius: 8,
-            background: "linear-gradient(to right, skyblue 50%, white 50%)",
-          }}
-        >
+        <div style={{ maxWidth: 400, margin: "0 auto", padding: 20, border: "1px solid #ccc", borderRadius: 8, background: "linear-gradient(to right, skyblue 50%, white 50%)" }}>
           <h2 style={{ textAlign: "center" }}>Login</h2>
 
           <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
@@ -128,19 +104,10 @@ export default function App() {
             onChange={(e) => setPassword(e.target.value)}
           />
 
-          {authError && (
-            <p style={{ color: "red", marginTop: 8 }}>{authError}</p>
-          )}
+          {authError && <p style={{ color: "red", marginTop: 8 }}>{authError}</p>}
 
           <button
-            style={{
-              marginTop: 12,
-              width: "100%",
-              padding: 8,
-              background: "#004aad",
-              color: "white",
-              borderRadius: 4,
-            }}
+            style={{ marginTop: 12, width: "100%", padding: 8, background: "#004aad", color: "white", borderRadius: 4 }}
             onClick={handleLogin}
           >
             Login
@@ -149,13 +116,8 @@ export default function App() {
       )}
 
       {/* Dashboards */}
-      {loggedIn && role === "organiser" && (
-        <Organiser competitions={competitions} onLogout={handleLogout} />
-      )}
-
-      {loggedIn && role === "judge" && (
-        <Judge competitions={competitions} onLogout={handleLogout} />
-      )}
+      {loggedIn && role === "organiser" && <Organiser competitions={competitions} onLogout={handleLogout} />}
+      {loggedIn && role === "judge" && <Judge competitions={competitions} onLogout={handleLogout} />}
     </div>
   );
 }
@@ -167,30 +129,18 @@ function Organiser({ competitions, onLogout }) {
 
   const addCompetition = async () => {
     const trimmed = name.trim();
-    const list = competitorNames
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean);
+    const list = competitorNames.split(",").map((x) => x.trim()).filter(Boolean);
 
-    if (!trimmed) {
-      return alert("Enter a competition name.");
-    }
-    if (list.length < 1) {
-      return alert("Enter at least one competitor name (comma separated).");
-    }
-    if (list.length > 26) {
-      return alert("Max 26 competitors (A–Z).");
-    }
+    if (!trimmed) return alert("Enter a competition name.");
+    if (list.length < 1) return alert("Enter at least one competitor name (comma separated).");
+    if (list.length > 26) return alert("Max 26 competitors (A–Z).");
 
-    const competitors = list.map((n, i) => ({
-      code: codeForIndex(i), // A, B, C…
-      name: n,
-    }));
+    const competitors = list.map((n, i) => ({ code: codeForIndex(i), name: n }));
 
     await addDoc(collection(db, "competitions"), {
       name: trimmed,
       competitors,
-      scoresByJudge: {}, // judgeId -> { code -> score }
+      scoresByJudge: {},
       createdAt: serverTimestamp(),
     });
 
@@ -238,27 +188,18 @@ function Organiser({ competitions, onLogout }) {
       </head>
       <body>
         <h2>${title}</h2>
-        <p><b>Competitors:</b> ${comp.competitors
-          .map((p) => `${p.name} (${p.code})`)
-          .join(", ")}</p>
+        <p><b>Competitors:</b> ${comp.competitors.map((p) => `${p.name} (${p.code})`).join(", ")}</p>
         <table>
           <thead><tr><th>Code</th><th>Name</th><th>Total</th></tr></thead>
           <tbody>
-            ${rows
-              .map(
-                (r) =>
-                  `<tr><td>${r.code}</td><td>${r.name}</td><td>${r.total}</td></tr>`
-              )
-              .join("")}
+            ${rows.map((r) => `<tr><td>${r.code}</td><td>${r.name}</td><td>${r.total}</td></tr>`).join("")}
           </tbody>
         </table>
         ${
           rows.length
             ? `<div class="winners">
                 🥇 <b>1st:</b> ${rows[0].name} (${rows[0].total})<br/>
-                🥈 <b>2nd:</b> ${
-                  rows[1] ? `${rows[1].name} (${rows[1].total})` : "N/A"
-                }
+                🥈 <b>2nd:</b> ${rows[1] ? `${rows[1].name} (${rows[1].total})` : "N/A"}
                </div>`
             : ""
         }
@@ -278,11 +219,7 @@ function Organiser({ competitions, onLogout }) {
 
       <h2>Create Competition</h2>
       <div style={{ display: "grid", gap: 8, maxWidth: 640 }}>
-        <input
-          placeholder="Competition name (e.g., Singing 2025)"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <input placeholder="Competition name (e.g., Singing 2025)" value={name} onChange={(e) => setName(e.target.value)} />
         <textarea
           rows={3}
           placeholder="Competitor names (comma separated)"
@@ -293,32 +230,13 @@ function Organiser({ competitions, onLogout }) {
       </div>
 
       <h2 style={{ marginTop: 24 }}>Competitions</h2>
-      {competitions.length === 0 && (
-        <p style={{ color: "#666" }}>No competitions yet.</p>
-      )}
+      {competitions.length === 0 && <p style={{ color: "#666" }}>No competitions yet.</p>}
 
       {competitions.map((c) => {
         const rows = computeTotals(c);
         return (
-          <div
-            key={c.id}
-            style={{
-              margin: "16px 0",
-              padding: 12,
-              border: "1px solid #ddd",
-              borderRadius: 8,
-              background: "#f9f9f9",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-                flexWrap: "wrap",
-              }}
-            >
+          <div key={c.id} style={{ margin: "16px 0", padding: 12, border: "1px solid #ddd", borderRadius: 8, background: "#f9f9f9" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <h3 style={{ margin: 0 }}>{c.name}</h3>
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => printWinners(c)}>Print/Download</button>
@@ -326,16 +244,11 @@ function Organiser({ competitions, onLogout }) {
             </div>
 
             <p style={{ marginTop: 8 }}>
-              <b>Competitors:</b>{" "}
-              {c.competitors.map((p) => `${p.name} (${p.code})`).join(", ")}
+              <b>Competitors:</b> {c.competitors.map((p) => `${p.name} (${p.code})`).join(", ")}
             </p>
 
             <div style={{ overflowX: "auto" }}>
-              <table
-                border="1"
-                cellPadding="6"
-                style={{ borderCollapse: "collapse", minWidth: 520 }}
-              >
+              <table border="1" cellPadding="6" style={{ borderCollapse: "collapse", minWidth: 520 }}>
                 <thead>
                   <tr>
                     <th>Code</th>
@@ -357,13 +270,8 @@ function Organiser({ competitions, onLogout }) {
 
             {rows.length > 0 && (
               <div style={{ marginTop: 8 }}>
-                <p style={{ margin: 4 }}>
-                  🥇 <b>1st:</b> {rows[0].name} ({rows[0].total})
-                </p>
-                <p style={{ margin: 4 }}>
-                  🥈 <b>2nd:</b>{" "}
-                  {rows[1] ? `${rows[1].name} (${rows[1].total})` : "N/A"}
-                </p>
+                <p style={{ margin: 4 }}>🥇 <b>1st:</b> {rows[0].name} ({rows[0].total})</p>
+                <p style={{ margin: 4 }}>🥈 <b>2nd:</b> {rows[1] ? `${rows[1].name} (${rows[1].total})` : "N/A"}</p>
               </div>
             )}
           </div>
@@ -379,10 +287,7 @@ function Judge({ competitions, onLogout }) {
   const [judgeId, setJudgeId] = useState("");
   const [scores, setScores] = useState({});
 
-  const comp = useMemo(
-    () => competitions.find((c) => c.id === selectedId),
-    [competitions, selectedId]
-  );
+  const comp = useMemo(() => competitions.find((c) => c.id === selectedId), [competitions, selectedId]);
 
   const handleScoreChange = (code, val) => {
     const num = Number(val);
@@ -402,9 +307,7 @@ function Judge({ competitions, onLogout }) {
       nextScoresByJudge[judgeKey][p.code] = Number(scores[p.code] || 0);
     });
 
-    await updateDoc(doc(db, "competitions", comp.id), {
-      scoresByJudge: nextScoresByJudge,
-    });
+    await updateDoc(doc(db, "competitions", comp.id), { scoresByJudge: nextScoresByJudge });
 
     setScores({});
     setJudgeId("");
@@ -420,19 +323,13 @@ function Judge({ competitions, onLogout }) {
       <h2>Judge</h2>
 
       {competitions.length === 0 ? (
-        <p style={{ color: "#a00" }}>
-          No competitions found. Ask organiser to create one first.
-        </p>
+        <p style={{ color: "#a00" }}>No competitions found. Ask organiser to create one first.</p>
       ) : (
         <>
           <div style={{ display: "grid", gap: 8, maxWidth: 420 }}>
             <label>
               Competition:
-              <select
-                value={selectedId}
-                onChange={(e) => setSelectedId(e.target.value)}
-                style={{ marginLeft: 8 }}
-              >
+              <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} style={{ marginLeft: 8 }}>
                 <option value="">-- Select --</option>
                 {competitions.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -442,37 +339,22 @@ function Judge({ competitions, onLogout }) {
               </select>
             </label>
 
-            <input
-              placeholder="Your Judge ID / Number"
-              value={judgeId}
-              onChange={(e) => setJudgeId(e.target.value)}
-            />
+            <input placeholder="Your Judge ID / Number" value={judgeId} onChange={(e) => setJudgeId(e.target.value)} />
           </div>
 
           {comp && (
             <div style={{ marginTop: 16 }}>
               <h3>{comp.name}</h3>
-              <p style={{ marginTop: -8, color: "#666" }}>
-                Competitors are shown as codes only.
-              </p>
+              <p style={{ marginTop: -8, color: "#666" }}>Competitors are shown as codes only.</p>
               <div style={{ display: "grid", gap: 8, maxWidth: 360 }}>
                 {comp.competitors.map((p) => (
                   <label key={p.code} style={{ display: "flex", gap: 8 }}>
                     <span style={{ width: 80 }}>Code {p.code}</span>
-                    <input
-                      type="number"
-                      placeholder="Score"
-                      value={scores[p.code] ?? ""}
-                      onChange={(e) =>
-                        handleScoreChange(p.code, e.target.value)
-                      }
-                    />
+                    <input type="number" placeholder="Score" value={scores[p.code] ?? ""} onChange={(e) => handleScoreChange(p.code, e.target.value)} />
                   </label>
                 ))}
               </div>
-              <button style={{ marginTop: 12 }} onClick={submitScores}>
-                Submit Scores
-              </button>
+              <button style={{ marginTop: 12 }} onClick={submitScores}>Submit Scores</button>
             </div>
           )}
         </>

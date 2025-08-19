@@ -1,23 +1,22 @@
-// firebase.js
+// Import the functions you need from the SDKs
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
+import { getAnalytics } from "firebase/analytics";
 
-// 🔹 Use your Firebase project config here
+// Your Firebase configuration
 const firebaseConfig = {
-  apiKey: "AIzaSyBFLvmi4LnfbUhstk4f-VIN2J3ao87aBw8",
-  authDomain: "judge-9ad43.firebaseapp.com",
-  projectId: "judge-9ad43",
-  storageBucket: "judge-9ad43.firebasestorage.app",
-  messagingSenderId: "527937437246",
-  appId: "1:527937437246:web:a727e5bc6bc794b7679b6f"
+  apiKey: "AIzaSyDuymqLwqwBaqZyUsJmob9DVcRjEGb7e_4",
+  authDomain: "sample-e7a0d.firebaseapp.com",
+  projectId: "sample-e7a0d",
+  storageBucket: "sample-e7a0d.firebasestorage.app",
+  messagingSenderId: "233185126284",
+  appId: "1:233185126284:web:3f8430628a3a9e8c7f58a9",
+  measurementId: "G-SM5TLRMP6P"
 };
 
-// Initialize Firebase only once
+// Initialize Firebase
 const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
 
 // Initialize Firestore
-const db = getFirestore(app);
-
-// Export Firestore
-export { db };
-
+export const db = getFirestore(app);
